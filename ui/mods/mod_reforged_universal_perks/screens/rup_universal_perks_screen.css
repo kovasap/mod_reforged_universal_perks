@@ -1,0 +1,399 @@
+.rup-universal-perks-screen
+{
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	width: 100%;
+	height: 100%;
+	position: absolute;
+	margin: auto;
+	z-index: 101 !important;
+	pointer-events: auto;
+}
+
+.rup-universal-perks-screen .l-dialog-container
+{
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	width: 80.0rem;
+	height: 72.0rem;
+	position: absolute;
+	margin: auto;
+}
+
+.rup-universal-perks-screen > .l-dialog-container > .dialog > .content
+{
+	top: 8.2rem;
+	left: 1.6rem;
+	right: 1.6rem;
+	bottom: 6.2rem;
+	position: absolute;
+}
+
+.rup-universal-perks-screen .rup-body
+{
+	width: 100%;
+	height: 100%;
+	position: relative;
+}
+
+.rup-universal-perks-screen .rup-column
+{
+	top: 0;
+	bottom: 0;
+	width: 37.6rem;
+	position: absolute;
+	padding: 0.8rem 0.6rem;
+}
+
+.rup-universal-perks-screen .rup-left-column
+{
+	left: 0;
+}
+
+.rup-universal-perks-screen .rup-right-column
+{
+	right: 0;
+}
+
+.rup-universal-perks-screen .rup-section-header
+{
+	width: 100%;
+	height: 3.0rem;
+	position: relative;
+	margin-bottom: 1.0rem;
+	border-bottom: 0.2rem solid rgba(188, 155, 86, 0.45);
+}
+
+.rup-universal-perks-screen .rup-section-title
+{
+	line-height: 2.6rem;
+	float: left;
+}
+
+.rup-universal-perks-screen .rup-clear-all-btn
+{
+	float: right;
+	margin-top: 0.3rem;
+	padding: 0.2rem 0.8rem;
+	color: #d68b7a;
+	border: 1px solid rgba(214, 139, 122, 0.45);
+	background-color: rgba(60, 20, 16, 0.55);
+	border-radius: 0.3rem;
+	cursor: pointer;
+	line-height: 1.8rem;
+}
+
+.rup-universal-perks-screen .rup-clear-all-btn:hover
+{
+	color: #ffe0d6;
+	border-color: rgba(235, 145, 125, 0.85);
+	background-color: rgba(115, 32, 24, 0.75);
+}
+
+/* Search bar */
+.rup-universal-perks-screen .rup-search-box-wrapper
+{
+	width: 100%;
+	height: 4.0rem;
+	position: relative;
+	margin-bottom: 0.8rem;
+}
+
+.rup-universal-perks-screen input.rup-search-input
+{
+	width: 100%;
+	height: 4.0rem;
+	padding-left: 1.0rem;
+	padding-right: 3.2rem;
+	background-color: rgba(18, 14, 10, 0.85);
+	background-image: url("coui://gfx/ui/skin/text_input_300x40_default.png");
+	background-size: 100% 100%;
+	background-repeat: no-repeat;
+	border: none;
+	outline: none;
+	text-shadow: 1px 1px 1px #000;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.rup-universal-perks-screen input.rup-search-input:hover,
+.rup-universal-perks-screen input.rup-search-input:focus
+{
+	background-image: url("coui://gfx/ui/skin/text_input_300x40_selected.png");
+	background-size: 100% 100%;
+}
+
+.rup-universal-perks-screen .rup-search-clear-btn
+{
+	position: absolute;
+	top: 0.7rem;
+	right: 0.7rem;
+	width: 2.6rem;
+	height: 2.6rem;
+	line-height: 2.6rem;
+	text-align: center;
+	color: #b8a990;
+	cursor: pointer;
+	border-radius: 0.3rem;
+	font-weight: bold;
+}
+
+.rup-universal-perks-screen .rup-search-clear-btn:hover
+{
+	color: #fff2d6;
+	background-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Filter pills */
+.rup-universal-perks-screen .rup-filter-bar
+{
+	width: 100%;
+	height: 2.8rem;
+	margin-bottom: 0.8rem;
+	position: relative;
+}
+
+.rup-universal-perks-screen .rup-filter-pill
+{
+	float: left;
+	margin-right: 0.6rem;
+	padding: 0.2rem 1.0rem;
+	height: 2.4rem;
+	line-height: 2.0rem;
+	color: #c2b49a;
+	background-color: rgba(24, 20, 16, 0.75);
+	border: 1px solid rgba(135, 114, 78, 0.45);
+	border-radius: 0.3rem;
+	cursor: pointer;
+}
+
+.rup-universal-perks-screen .rup-filter-pill:hover
+{
+	color: #f4e4c4;
+	border-color: rgba(205, 174, 110, 0.75);
+}
+
+.rup-universal-perks-screen .rup-filter-pill.is-active
+{
+	color: #ffe6a8;
+	background-color: rgba(112, 82, 32, 0.65);
+	border-color: rgba(226, 187, 102, 0.9);
+}
+
+.rup-universal-perks-screen .rup-results-count
+{
+	float: right;
+	line-height: 2.4rem;
+	color: #9f927d;
+}
+
+/* Scrollable list containers */
+.rup-universal-perks-screen .rup-list-layout
+{
+	width: 100%;
+	position: relative;
+}
+
+.rup-universal-perks-screen .rup-results-list-layout
+{
+	height: 43.2rem;
+}
+
+.rup-universal-perks-screen .rup-selected-list-layout
+{
+	height: 51.6rem;
+}
+
+.rup-universal-perks-screen .rup-list-layout .ui-control.list
+{
+	width: 100%;
+	height: 100%;
+	background-color: rgba(12, 10, 8, 0.55);
+}
+
+.rup-universal-perks-screen .rup-list-layout .scroll-container
+{
+	padding: 0.4rem;
+}
+
+/* Empty states */
+.rup-universal-perks-screen .rup-empty-state
+{
+	padding: 2.4rem 1.4rem;
+	text-align: center;
+	color: #9e917c;
+	line-height: 2.2rem;
+}
+
+/* Item rows */
+.rup-universal-perks-screen .rup-item-row
+{
+	width: 100%;
+	min-height: 4.4rem;
+	margin-bottom: 0.4rem;
+	padding: 0.4rem 0.6rem;
+	position: relative;
+	display: flex;
+	align-items: center;
+	background-color: rgba(32, 26, 20, 0.78);
+	border: 1px solid rgba(110, 92, 64, 0.35);
+	border-radius: 0.3rem;
+}
+
+.rup-universal-perks-screen .rup-item-row.is-group
+{
+	border-left: 0.3rem solid rgba(218, 174, 82, 0.85);
+}
+
+.rup-universal-perks-screen .rup-result-row
+{
+	cursor: pointer;
+}
+
+.rup-universal-perks-screen .rup-result-row:hover
+{
+	background-color: rgba(68, 52, 32, 0.88);
+	border-color: rgba(218, 174, 82, 0.75);
+}
+
+.rup-universal-perks-screen .rup-result-row.is-added
+{
+	opacity: 0.55;
+	cursor: default;
+	background-color: rgba(26, 36, 24, 0.65);
+	border-color: rgba(102, 146, 86, 0.45);
+}
+
+.rup-universal-perks-screen .rup-result-row.is-added:hover
+{
+	background-color: rgba(26, 36, 24, 0.65);
+	border-color: rgba(102, 146, 86, 0.45);
+}
+
+.rup-universal-perks-screen .rup-selected-info
+{
+	display: flex;
+	align-items: center;
+	flex: 1;
+	min-width: 0;
+}
+
+.rup-universal-perks-screen .rup-item-icon-wrap
+{
+	width: 3.2rem;
+	height: 3.2rem;
+	margin-right: 0.8rem;
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.rup-universal-perks-screen .rup-item-icon
+{
+	width: 3.2rem;
+	height: 3.2rem;
+	display: block;
+}
+
+.rup-universal-perks-screen .rup-item-text
+{
+	flex: 1;
+	min-width: 0;
+	padding-right: 0.6rem;
+}
+
+.rup-universal-perks-screen .rup-item-name
+{
+	color: #eadcc4;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	line-height: 1.9rem;
+}
+
+.rup-universal-perks-screen .rup-item-row.is-group .rup-item-name
+{
+	color: #f6d78a;
+}
+
+.rup-universal-perks-screen .rup-item-meta
+{
+	color: #9e917a;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	line-height: 1.5rem;
+}
+
+.rup-universal-perks-screen .rup-item-action
+{
+	flex-shrink: 0;
+	padding: 0.2rem 0.6rem;
+	color: #d7b264;
+	font-weight: bold;
+}
+
+.rup-universal-perks-screen .rup-result-row.is-added .rup-item-action
+{
+	color: #8cc474;
+}
+
+/* Remove X button */
+.rup-universal-perks-screen .rup-remove-btn
+{
+	width: 2.8rem;
+	height: 2.8rem;
+	line-height: 2.6rem;
+	text-align: center;
+	flex-shrink: 0;
+	color: #e09182;
+	background-color: rgba(78, 26, 20, 0.72);
+	border: 1px solid rgba(196, 98, 82, 0.55);
+	border-radius: 0.3rem;
+	font-weight: bold;
+	cursor: pointer;
+}
+
+.rup-universal-perks-screen .rup-remove-btn:hover
+{
+	color: #ffffff;
+	background-color: rgba(162, 42, 32, 0.92);
+	border-color: rgba(242, 132, 114, 0.95);
+}
+
+/* Footer bar matching NewCampaignMenuModule */
+.rup-universal-perks-screen > .l-dialog-container > .dialog > .footer .l-button-bar
+{
+	top: 0;
+	left: 2.0rem;
+	right: 2.0rem;
+	bottom: 0;
+	height: 4.3rem;
+	position: absolute;
+	margin: auto;
+}
+
+.rup-universal-perks-screen > .l-dialog-container > .dialog > .footer .l-cancel-button
+{
+	top: 0;
+	left: 0;
+	bottom: 0;
+	width: 17.5rem;
+	position: absolute;
+	line-height: 3.0rem;
+}
+
+.rup-universal-perks-screen > .l-dialog-container > .dialog > .footer .l-ok-button
+{
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: 17.5rem;
+	position: absolute;
+	line-height: 3.0rem;
+}
