@@ -5,6 +5,122 @@
 
 ::ReforgedUniversalPerks.PersistentFileName <- "LastSelection";
 
+::ReforgedUniversalPerks.ensureNestedTooltipsInitialized <- function()
+{
+	if (this.NestedTooltipsInitialized)
+		return;
+
+	this.NestedTooltipsInitialized = true;
+
+	// All mod hooks and AfterHooks have already completed by the time the Main Menu is open.
+	// Reforged (and Hardened) defer registering Concept nested tooltips and parsing perkDef.Tooltip
+	// strings until Hooks.QueueBucket.FirstWorldInit. Execute their FirstWorldInit callbacks early
+	// so perk tooltips and nested links work on the New Campaign screen before the first world loads.
+	if ("__canCreateDummyPlayer" in ::MSU)
+	{
+		::MSU.__canCreateDummyPlayer = true;
+	}
+
+	if ("FirstWorldInitBucket" in ::Hooks && ::Hooks.FirstWorldInitBucket != null)
+	{
+		local targetModIDs = [
+			"mod_reforged",
+			"mod_hardened"
+		];
+
+		local toExecute = [];
+		local remaining = [];
+
+		foreach (queuedFunction in ::Hooks.FirstWorldInitBucket)
+		{
+			local modID = queuedFunction.getMod().getID();
+			if (targetModIDs.find(modID) != null)
+			{
+				toExecute.push(queuedFunction);
+			}
+			else
+			{
+				remaining.push(queuedFunction);
+			}
+		}
+
+		if (toExecute.len() > 0)
+		{
+			::Hooks.FirstWorldInitBucket = remaining;
+			::Hooks.__executeQueuedFunctions(toExecute);
+		}
+	}
+
+	this.patchMainMenuNestedTooltips();
+};
+
+::ReforgedUniversalPerks.patchMainMenuNestedTooltips <- function()
+{
+	// In the main menu, ::MSU.getDummyPlayer() returns null because ::World.State does not exist yet.
+	// Guard Perk and Reforged AutoConcept nested tooltips so they gracefully pass null entityId on the main menu.
+	if (::MSU.System.Tooltips.hasKey(::MSU.ID, "Perk"))
+	{
+		local perkTooltip = ::MSU.System.Tooltips.getTooltip(::MSU.ID, "Perk").Tooltip;
+		if (perkTooltip instanceof ::MSU.Class.CustomTooltip)
+		{
+			local origPerkFn = perkTooltip.Function;
+			perkTooltip.setFunction(function( _data )
+			{
+				if (::MSU.getDummyPlayer() != null)
+				{
+					return origPerkFn(_data);
+				}
+
+				local filename = ::MSU.System.Tooltips.parseExtraDataForNestedTooltip(_data.ExtraData).filename;
+				if (filename in ::MSU.NestedTooltips.PerkIDByFilename)
+				{
+					local ret = ::TooltipEvents.general_queryUIPerkTooltipData(null, ::MSU.NestedTooltips.PerkIDByFilename[filename]);
+					if (ret != null)
+						ret.insert(0, { contentType = "ui-perk" });
+					return ret;
+				}
+				return null;
+			});
+		}
+	}
+
+	if ("Reforged" in getroottable() && "NestedTooltips" in ::Reforged && "AutoConcepts" in ::Reforged.NestedTooltips)
+	{
+		local seenKeys = {};
+		foreach (concept in ::Reforged.NestedTooltips.AutoConcepts)
+		{
+			local key = split(concept, ".").top();
+			if (key in seenKeys || !(key in ::Reforged.NestedTooltips.Tooltips.Concept))
+				continue;
+
+			seenKeys[key] <- true;
+
+			local tooltipObj = ::Reforged.NestedTooltips.Tooltips.Concept[key];
+			if (!(tooltipObj instanceof ::MSU.Class.CustomTooltip))
+				continue;
+
+			local origFn = tooltipObj.Function;
+			local conceptID = concept;
+			tooltipObj.setFunction(function( _data )
+			{
+				if (::MSU.getDummyPlayer() != null)
+				{
+					return origFn(_data);
+				}
+
+				try
+				{
+					return origFn(_data);
+				}
+				catch (_e)
+				{
+					return ::TooltipScreen.m.TooltipEvents.general_queryUIElementTooltipData(null, conceptID, null);
+				}
+			});
+		}
+	}
+};
+
 ::ReforgedUniversalPerks.joinIDs <- function( _ids )
 {
 	if (_ids == null || _ids.len() == 0)

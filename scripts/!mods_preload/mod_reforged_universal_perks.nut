@@ -7,7 +7,8 @@
 		Perks = [],
 		PerkGroups = []
 	},
-	PerkTierCache = null
+	PerkTierCache = null,
+	NestedTooltipsInitialized = false
 };
 
 ::ReforgedUniversalPerks.HooksMod <- ::Hooks.register(

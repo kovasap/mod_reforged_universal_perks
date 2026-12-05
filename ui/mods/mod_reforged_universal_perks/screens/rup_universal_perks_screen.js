@@ -36,6 +36,10 @@ var ReforgedUniversalPerksScreen = function ()
 	this.mButtonsBound = false;
 	this.mMainMenuHooked = false;
 	this.mWindowResizeBound = false;
+
+	// Extra hover delay (ms) before showing item tooltips in this panel
+	this.mTooltipExtraDelayMs = 1000;
+	this.mTooltipDelayTimer = null;
 };
 
 ReforgedUniversalPerksScreen.prototype = Object.create(MSUUIScreen.prototype);
@@ -183,6 +187,7 @@ ReforgedUniversalPerksScreen.prototype.createDIV = function (_parentDiv)
 
 ReforgedUniversalPerksScreen.prototype.destroyDIV = function ()
 {
+	this.clearTooltipDelayTimer();
 	this.resetNewCampaignShift();
 
 	if (this.mOriginObserver !== null)
@@ -469,6 +474,7 @@ ReforgedUniversalPerksScreen.prototype.setPanelVisible = function (_visible)
 		}
 
 		this.mIsVisible = false;
+		this.clearTooltipDelayTimer();
 		if (this.mSearchInput !== null)
 		{
 			this.mSearchInput.blur();
@@ -492,8 +498,19 @@ ReforgedUniversalPerksScreen.prototype.setPanelVisible = function (_visible)
 	}
 };
 
+ReforgedUniversalPerksScreen.prototype.clearTooltipDelayTimer = function ()
+{
+	if (this.mTooltipDelayTimer !== null)
+	{
+		clearTimeout(this.mTooltipDelayTimer);
+		this.mTooltipDelayTimer = null;
+	}
+};
+
 ReforgedUniversalPerksScreen.prototype.unbindDynamicTooltips = function (_container)
 {
+	this.clearTooltipDelayTimer();
+
 	if (_container === null || _container === undefined)
 	{
 		return;
@@ -501,12 +518,15 @@ ReforgedUniversalPerksScreen.prototype.unbindDynamicTooltips = function (_contai
 
 	_container.find('[data-rup-tooltip="1"]').each(function ()
 	{
-		$(this).unbindTooltip();
+		var $el = $(this);
+		$el.off('.rup-tooltip');
+		$el.unbindTooltip();
 	});
 };
 
 ReforgedUniversalPerksScreen.prototype.bindItemTooltip = function (_element, _item)
 {
+	var self = this;
 	_element.attr('data-rup-tooltip', '1');
 	if (_item.type === 'group')
 	{
@@ -522,6 +542,42 @@ ReforgedUniversalPerksScreen.prototype.bindItemTooltip = function (_element, _it
 			contentType: 'ui-perk',
 			entityId: null,
 			perkId: _item.id
+		});
+	}
+
+	if (typeof MSU !== 'undefined' && MSU.NestedTooltip && MSU.NestedTooltip.Events)
+	{
+		_element.off('mouseenter.msu-tooltip');
+		_element.on('mouseenter.msu-tooltip', function (_event)
+		{
+			self.clearTooltipDelayTimer();
+
+			// If this row's tooltip is already open (e.g. returning from a locked tooltip), keep it alive immediately.
+			if (_element.data('msu-nested') !== undefined)
+			{
+				MSU.NestedTooltip.Events.onSourceEnter(_event);
+				return;
+			}
+
+			MSU.NestedTooltip.Events.cancelTimer('SHOW');
+			self.mTooltipDelayTimer = setTimeout(function ()
+			{
+				self.mTooltipDelayTimer = null;
+				if (!self.mIsVisible || !_element.is(':visible'))
+				{
+					return;
+				}
+				if (!MSU.NestedTooltip.Events.isActuallyHovered(_element))
+				{
+					return;
+				}
+				MSU.NestedTooltip.Events.onSourceEnter({ currentTarget: _element[0] });
+			}, self.mTooltipExtraDelayMs);
+		});
+
+		_element.on('mouseleave.rup-tooltip', function ()
+		{
+			self.clearTooltipDelayTimer();
 		});
 	}
 };

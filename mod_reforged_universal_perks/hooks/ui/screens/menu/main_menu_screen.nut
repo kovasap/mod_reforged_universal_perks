@@ -5,6 +5,7 @@
 
 		if (::ReforgedUniversalPerks.UI.Screen.isConnected())
 		{
+			::ReforgedUniversalPerks.ensureNestedTooltipsInitialized();
 			::ReforgedUniversalPerks.UI.Screen.show(::ReforgedUniversalPerks.getUIData());
 		}
 	}
