@@ -71,7 +71,7 @@ ReforgedUniversalPerksScreen.prototype.createDIV = function (_parentDiv)
 	var header = $('<div class="rup-header"/>');
 	this.mPanelContainer.append(header);
 	header.append($('<div class="rup-header-title title-font-very-big font-bold font-bottom-shadow font-color-title">Universal Perks</div>'));
-	header.append($('<div class="rup-header-subtitle text-font-small font-style-italic font-bottom-shadow font-color-subtitle">Guaranteed for every brother in this campaign</div>'));
+	header.append($('<div class="rup-header-subtitle text-font-small font-style-italic font-bottom-shadow font-color-subtitle">Select perks that will be available for every brother to unlock regardless of what perk groups they roll.</div>'));
 
 	// Body
 	var body = $('<div class="rup-body"/>');

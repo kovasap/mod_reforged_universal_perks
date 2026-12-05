@@ -44,8 +44,8 @@
 	top: 0;
 	left: 0;
 	right: 0;
-	height: 7.4rem;
-	padding: 1.0rem 1.4rem 0.6rem 1.4rem;
+	height: 9.2rem;
+	padding: 0.9rem 1.4rem 0.6rem 1.4rem;
 	position: absolute;
 	text-align: center;
 	background-color: #120f0c;
@@ -54,18 +54,19 @@
 
 .rup-universal-perks-screen .rup-header-title
 {
-	line-height: 3.4rem;
+	line-height: 3.2rem;
 }
 
 .rup-universal-perks-screen .rup-header-subtitle
 {
-	line-height: 2.0rem;
+	margin-top: 0.2rem;
+	line-height: 1.7rem;
 }
 
 /* Body */
 .rup-universal-perks-screen .rup-body
 {
-	top: 7.6rem;
+	top: 9.4rem;
 	left: 1.2rem;
 	right: 1.2rem;
 	bottom: 1.2rem;
@@ -80,13 +81,13 @@
 
 .rup-universal-perks-screen .rup-search-section
 {
-	height: 35.4rem;
+	height: 34.4rem;
 	margin-bottom: 1.2rem;
 }
 
 .rup-universal-perks-screen .rup-selected-section
 {
-	height: 26.2rem;
+	height: 25.4rem;
 }
 
 .rup-universal-perks-screen .rup-section-header
@@ -227,12 +228,12 @@
 
 .rup-universal-perks-screen .rup-results-list-layout
 {
-	height: 25.0rem;
+	height: 24.0rem;
 }
 
 .rup-universal-perks-screen .rup-selected-list-layout
 {
-	height: 23.0rem;
+	height: 22.2rem;
 }
 
 .rup-universal-perks-screen .rup-list-layout .ui-control.list
