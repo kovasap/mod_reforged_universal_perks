@@ -216,6 +216,34 @@
 		processPerkGroup(pg, "Other");
 	}
 
+	// Include loose perks from Const.Perks.LookupMap that do not belong to any named perk group
+	foreach (perkID, perkDef in ::Const.Perks.LookupMap)
+	{
+		if (perkID in perkMap)
+			continue;
+
+		if (perkDef == null || !("ID" in perkDef) || !("Name" in perkDef) || perkDef.Name == null || perkDef.Name == "")
+			continue;
+
+		local tier = 1;
+		if ("Row" in perkDef && typeof perkDef.Row == "integer")
+		{
+			tier = ::Math.max(1, ::Math.min(7, perkDef.Row + 1));
+		}
+
+		local icon = ("Icon" in perkDef && perkDef.Icon != null) ? perkDef.Icon : "";
+
+		perkMap[perkID] <- {
+			id = perkDef.ID,
+			name = perkDef.Name,
+			icon = icon,
+			tier = tier,
+			groups = [],
+			isLoose = true
+		};
+		tierCache[perkID] <- tier;
+	}
+
 	local perks = [];
 	foreach (perkID, entry in perkMap)
 	{
@@ -263,7 +291,7 @@
 	return 1;
 };
 
-::ReforgedUniversalPerks.getUIData <- function( _hasNextStep )
+::ReforgedUniversalPerks.getUIData <- function()
 {
 	local catalog = this.collectCatalog();
 
@@ -292,8 +320,7 @@
 		selected = {
 			perks = validPerks,
 			perkGroups = validGroups
-		},
-		hasNextStep = _hasNextStep
+		}
 	};
 };
 

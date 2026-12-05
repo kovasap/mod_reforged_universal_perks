@@ -7,7 +7,6 @@
 		Perks = [],
 		PerkGroups = []
 	},
-	PendingSelection = null,
 	PerkTierCache = null
 };
 

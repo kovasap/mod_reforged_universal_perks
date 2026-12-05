@@ -5,8 +5,9 @@ var ReforgedUniversalPerksScreen = function ()
 	MSUUIScreen.call(this);
 	this.mID = "ReforgedUniversalPerksScreen";
 	this.mIsVisible = false;
+	this.mNewCampaignMenuActive = false;
 
-	this.mDialogContainer = null;
+	this.mPanelContainer = null;
 	this.mSearchInput = null;
 	this.mSearchClearButton = null;
 	this.mFilterAllButton = null;
@@ -21,16 +22,20 @@ var ReforgedUniversalPerksScreen = function ()
 	this.mSelectedListContainer = null;
 	this.mSelectedScrollContainer = null;
 
-	this.mPreviousButton = null;
-	this.mStartButton = null;
-
 	// Catalog & state
-	this.mAllItems = [];       // Unified list of { type: 'group'|'perk', id, name, nameLower, icon, meta, category, tier, groups }
-	this.mItemLookup = {};     // Key: type + ':' + id -> item
-	this.mSelectedItems = [];  // Ordered array of { type: 'group'|'perk', id }
-	this.mFilterMode = 'all';  // 'all' | 'group' | 'perk'
+	this.mAllItems = [];
+	this.mItemLookup = {};
+	this.mSelectedItems = [];
+	this.mFilterMode = 'all';
 	this.mSearchQuery = '';
 	this.mCurrentResults = [];
+
+	// NewCampaignMenuModule integration
+	this.mWatchedOriginPanel = null;
+	this.mOriginObserver = null;
+	this.mButtonsBound = false;
+	this.mMainMenuHooked = false;
+	this.mWindowResizeBound = false;
 };
 
 ReforgedUniversalPerksScreen.prototype = Object.create(MSUUIScreen.prototype);
@@ -44,41 +49,48 @@ ReforgedUniversalPerksScreen.prototype.createDIV = function (_parentDiv)
 {
 	var self = this;
 
-	this.mContainer = $('<div class="rup-universal-perks-screen dialog-screen ui-control display-none opacity-none"/>');
-	_parentDiv.append(this.mContainer);
+	this.mContainer = $('<div class="rup-universal-perks-screen display-none opacity-none"/>');
+	var tooltipScreen = _parentDiv.children('.tooltip-screen:first');
+	if (tooltipScreen.length > 0)
+	{
+		this.mContainer.insertBefore(tooltipScreen);
+	}
+	else
+	{
+		_parentDiv.append(this.mContainer);
+	}
 
-	var dialogLayout = $('<div class="l-dialog-container"/>');
-	this.mContainer.append(dialogLayout);
-	this.mDialogContainer = dialogLayout.createDialog(
-		'Universal Perks',
-		'Select perks or perk groups guaranteed for every brother in this campaign',
-		null,
-		false,
-		'dialog-800-720-2'
-	);
+	this.mPanelContainer = $('<div class="rup-panel-container ui-control"/>');
+	this.mContainer.append(this.mPanelContainer);
 
-	var contentContainer = this.mDialogContainer.findDialogContentContainer();
+	// Header
+	var header = $('<div class="rup-header"/>');
+	this.mPanelContainer.append(header);
+	header.append($('<div class="rup-header-title title-font-very-big font-bold font-bottom-shadow font-color-title">Universal Perks</div>'));
+	header.append($('<div class="rup-header-subtitle text-font-small font-style-italic font-bottom-shadow font-color-subtitle">Guaranteed for every brother in this campaign</div>'));
+
+	// Body
 	var body = $('<div class="rup-body"/>');
-	contentContainer.append(body);
+	this.mPanelContainer.append(body);
 
-	// Left column: Search & Add
-	var leftColumn = $('<div class="rup-column rup-left-column"/>');
-	body.append(leftColumn);
+	// Top section: Search & Add
+	var searchSection = $('<div class="rup-section rup-search-section"/>');
+	body.append(searchSection);
 
 	var searchHeader = $('<div class="rup-section-header"/>');
-	leftColumn.append(searchHeader);
-	searchHeader.append($('<div class="rup-section-title title-font-big font-color-title">Search Perks &amp; Groups</div>'));
+	searchSection.append(searchHeader);
+	searchHeader.append($('<div class="rup-section-title title-font-normal font-color-title">Add Perks or Perk Groups</div>'));
 
 	var searchBoxWrapper = $('<div class="rup-search-box-wrapper"/>');
-	leftColumn.append(searchBoxWrapper);
+	searchSection.append(searchBoxWrapper);
 
-	this.mSearchInput = $('<input type="text" class="rup-search-input text-font-normal font-color-brother-name" placeholder="Search perks or perk groups..."/>');
+	this.mSearchInput = $('<input type="text" class="rup-search-input text-font-normal font-color-brother-name" placeholder="Search perks or groups..."/>');
 	searchBoxWrapper.append(this.mSearchInput);
 
 	this.mSearchClearButton = $('<div class="rup-search-clear-btn text-font-normal display-none">X</div>');
 	searchBoxWrapper.append(this.mSearchClearButton);
 
-	this.mSearchInput.on('input keyup', function (_event)
+	this.mSearchInput.on('input keyup', function ()
 	{
 		var raw = $(this).val();
 		var cleaned = raw.replace(/[\u0127]/g, '');
@@ -108,7 +120,7 @@ ReforgedUniversalPerksScreen.prototype.createDIV = function (_parentDiv)
 
 	// Filter bar
 	var filterBar = $('<div class="rup-filter-bar"/>');
-	leftColumn.append(filterBar);
+	searchSection.append(filterBar);
 
 	this.mFilterAllButton = $('<div class="rup-filter-pill is-active text-font-small">All</div>');
 	this.mFilterGroupsButton = $('<div class="rup-filter-pill text-font-small">Groups</div>');
@@ -126,18 +138,18 @@ ReforgedUniversalPerksScreen.prototype.createDIV = function (_parentDiv)
 
 	// Search results list
 	var resultsListLayout = $('<div class="rup-list-layout rup-results-list-layout"/>');
-	leftColumn.append(resultsListLayout);
+	searchSection.append(resultsListLayout);
 	this.mResultsListContainer = resultsListLayout.createList(2, null, false);
 	this.mResultsScrollContainer = this.mResultsListContainer.findListScrollContainer();
 
-	// Right column: Selected list
-	var rightColumn = $('<div class="rup-column rup-right-column"/>');
-	body.append(rightColumn);
+	// Bottom section: Selected list
+	var selectedSection = $('<div class="rup-section rup-selected-section"/>');
+	body.append(selectedSection);
 
 	var selectedHeader = $('<div class="rup-section-header"/>');
-	rightColumn.append(selectedHeader);
+	selectedSection.append(selectedHeader);
 
-	this.mSelectedTitleLabel = $('<div class="rup-section-title title-font-big font-color-title">Selected (0)</div>');
+	this.mSelectedTitleLabel = $('<div class="rup-section-title title-font-normal font-color-title">Selected (0)</div>');
 	selectedHeader.append(this.mSelectedTitleLabel);
 
 	this.mClearAllButton = $('<div class="rup-clear-all-btn text-font-small display-none">Clear All</div>');
@@ -149,33 +161,40 @@ ReforgedUniversalPerksScreen.prototype.createDIV = function (_parentDiv)
 	});
 
 	var selectedListLayout = $('<div class="rup-list-layout rup-selected-list-layout"/>');
-	rightColumn.append(selectedListLayout);
+	selectedSection.append(selectedListLayout);
 	this.mSelectedListContainer = selectedListLayout.createList(2, null, false);
 	this.mSelectedScrollContainer = this.mSelectedListContainer.findListScrollContainer();
 
-	// Footer button bar
-	var footerButtonBar = $('<div class="l-button-bar"/>');
-	this.mDialogContainer.findDialogFooterContainer().append(footerButtonBar);
-
-	var prevLayout = $('<div class="l-cancel-button"/>');
-	footerButtonBar.append(prevLayout);
-	this.mPreviousButton = prevLayout.createTextButton("Previous", function ()
+	if (!this.mWindowResizeBound)
 	{
-		self.notifyBackendPreviousButtonPressed();
-	}, '', 1);
+		this.mWindowResizeBound = true;
+		$(window).on('resize.rup', function ()
+		{
+			if (self.mIsVisible)
+			{
+				self.updatePosition();
+			}
+		});
+	}
 
-	var startLayout = $('<div class="l-ok-button"/>');
-	footerButtonBar.append(startLayout);
-	this.mStartButton = startLayout.createTextButton("Start", function ()
-	{
-		self.notifyBackendStartButtonPressed();
-	}, '', 1);
-
+	this.installMainMenuHooks();
 	this.mIsVisible = false;
 };
 
 ReforgedUniversalPerksScreen.prototype.destroyDIV = function ()
 {
+	this.resetNewCampaignShift();
+
+	if (this.mOriginObserver !== null)
+	{
+		this.mOriginObserver.disconnect();
+		this.mOriginObserver = null;
+	}
+	this.mWatchedOriginPanel = null;
+
+	$(window).off('resize.rup');
+	this.mWindowResizeBound = false;
+
 	this.unbindDynamicTooltips(this.mResultsScrollContainer);
 	this.unbindDynamicTooltips(this.mSelectedScrollContainer);
 
@@ -193,22 +212,6 @@ ReforgedUniversalPerksScreen.prototype.destroyDIV = function ()
 	}
 	this.mSelectedScrollContainer = null;
 
-	if (this.mPreviousButton !== null)
-	{
-		this.mPreviousButton.remove();
-		this.mPreviousButton = null;
-	}
-	if (this.mStartButton !== null)
-	{
-		this.mStartButton.remove();
-		this.mStartButton = null;
-	}
-	if (this.mDialogContainer !== null)
-	{
-		this.mDialogContainer.empty();
-		this.mDialogContainer.remove();
-		this.mDialogContainer = null;
-	}
 	if (this.mContainer !== null)
 	{
 		this.mContainer.empty();
@@ -216,6 +219,7 @@ ReforgedUniversalPerksScreen.prototype.destroyDIV = function ()
 		this.mContainer = null;
 	}
 
+	this.mPanelContainer = null;
 	this.mSearchInput = null;
 	this.mSearchClearButton = null;
 	this.mFilterAllButton = null;
@@ -224,6 +228,268 @@ ReforgedUniversalPerksScreen.prototype.destroyDIV = function ()
 	this.mResultsCountLabel = null;
 	this.mSelectedTitleLabel = null;
 	this.mClearAllButton = null;
+};
+
+ReforgedUniversalPerksScreen.prototype.getNewCampaignModule = function ()
+{
+	if (typeof Screens === 'undefined' || Screens === null || !Screens.MainMenuScreen)
+	{
+		return null;
+	}
+	return Screens.MainMenuScreen.getModule('NewCampaignModule');
+};
+
+ReforgedUniversalPerksScreen.prototype.getOriginSelectionPanel = function (_ncModule)
+{
+	if (_ncModule === null || _ncModule === undefined)
+	{
+		return null;
+	}
+	return _ncModule.mOriginSelectionPanel || _ncModule.mFirstPanel || null;
+};
+
+ReforgedUniversalPerksScreen.prototype.isOriginPanelVisible = function ()
+{
+	var ncModule = this.getNewCampaignModule();
+	var originPanel = this.getOriginSelectionPanel(ncModule);
+	if (originPanel === null)
+	{
+		return true;
+	}
+	return !originPanel.hasClass('display-none') && originPanel.css('display') !== 'none';
+};
+
+ReforgedUniversalPerksScreen.prototype.installMainMenuHooks = function ()
+{
+	if (this.mMainMenuHooked || typeof MainMenuScreen === 'undefined')
+	{
+		return;
+	}
+	this.mMainMenuHooked = true;
+
+	var self = this;
+
+	if (MainMenuScreen.prototype.showNewCampaignModule)
+	{
+		var origShowNCModule = MainMenuScreen.prototype.showNewCampaignModule;
+		MainMenuScreen.prototype.showNewCampaignModule = function ()
+		{
+			origShowNCModule.call(this);
+			self.mNewCampaignMenuActive = true;
+			self.ensureNewCampaignWatchers();
+			self.syncPanelVisibility();
+		};
+	}
+
+	if (MainMenuScreen.prototype.hideNewCampaignModule)
+	{
+		var origHideNCModule = MainMenuScreen.prototype.hideNewCampaignModule;
+		MainMenuScreen.prototype.hideNewCampaignModule = function ()
+		{
+			self.mNewCampaignMenuActive = false;
+			self.setPanelVisible(false);
+			origHideNCModule.call(this);
+		};
+	}
+};
+
+ReforgedUniversalPerksScreen.prototype.ensureNewCampaignWatchers = function ()
+{
+	var self = this;
+	var ncModule = this.getNewCampaignModule();
+	if (ncModule === null)
+	{
+		return;
+	}
+
+	var originPanel = this.getOriginSelectionPanel(ncModule);
+	if (originPanel !== null && originPanel.length > 0 && this.mWatchedOriginPanel !== originPanel[0])
+	{
+		if (this.mOriginObserver !== null)
+		{
+			this.mOriginObserver.disconnect();
+			this.mOriginObserver = null;
+		}
+
+		this.mWatchedOriginPanel = originPanel[0];
+
+		var ObserverCtor = window.MutationObserver || window.WebKitMutationObserver;
+		if (typeof ObserverCtor === 'function')
+		{
+			this.mOriginObserver = new ObserverCtor(function ()
+			{
+				self.syncPanelVisibility();
+			});
+			this.mOriginObserver.observe(originPanel[0], {
+				attributes: true,
+				attributeFilter: ['class', 'style']
+			});
+		}
+	}
+
+	if (!this.mButtonsBound && ncModule.mContainer && ncModule.mContainer.length > 0)
+	{
+		ncModule.mContainer.on('click.rup', '.footer', function ()
+		{
+			setTimeout(function ()
+			{
+				self.syncPanelVisibility();
+			}, 0);
+		});
+		this.mButtonsBound = true;
+	}
+};
+
+ReforgedUniversalPerksScreen.prototype.resetNewCampaignShift = function ()
+{
+	var ncModule = this.getNewCampaignModule();
+	if (ncModule !== null && ncModule.mContainer !== null && ncModule.mContainer !== undefined)
+	{
+		ncModule.mContainer.css({
+			'-webkit-transform': '',
+			'transform': ''
+		});
+	}
+};
+
+ReforgedUniversalPerksScreen.prototype.updatePosition = function ()
+{
+	if (this.mContainer === null || this.mPanelContainer === null)
+	{
+		return;
+	}
+
+	var ncModule = this.getNewCampaignModule();
+	if (ncModule === null || ncModule.mContainer === null || ncModule.mContainer === undefined)
+	{
+		return;
+	}
+
+	var viewportWidth = this.mContainer.width() || $(window).width();
+	var panelWidth = this.mPanelContainer.outerWidth();
+	var ncWidth = ncModule.mContainer.outerWidth() || Math.round(panelWidth * (80 / 38));
+
+	if (!viewportWidth || !ncWidth || !panelWidth)
+	{
+		return;
+	}
+
+	var gap = Math.max(10, Math.round(ncWidth * 0.02));
+	var margin = Math.max(10, Math.round(ncWidth * 0.02));
+
+	var centeredNcLeft = (viewportWidth - ncWidth) * 0.5;
+	var idealPanelLeft = centeredNcLeft + ncWidth + gap;
+	var panelLeft;
+
+	if (idealPanelLeft + panelWidth <= viewportWidth - margin)
+	{
+		this.resetNewCampaignShift();
+		panelLeft = Math.round(idealPanelLeft);
+	}
+	else
+	{
+		var totalWidth = ncWidth + gap + panelWidth;
+		var targetNcLeft = Math.max(margin, Math.round((viewportWidth - totalWidth) * 0.5));
+		var shiftX = Math.round(centeredNcLeft - targetNcLeft);
+
+		ncModule.mContainer.css({
+			'-webkit-transform': 'translateX(' + (-shiftX) + 'px)',
+			'transform': 'translateX(' + (-shiftX) + 'px)'
+		});
+
+		panelLeft = Math.min(
+			Math.round(targetNcLeft + ncWidth + gap),
+			Math.max(margin, Math.round(viewportWidth - panelWidth - margin))
+		);
+	}
+
+	this.mPanelContainer.css({ 'left': panelLeft + 'px' });
+};
+
+ReforgedUniversalPerksScreen.prototype.syncPanelVisibility = function ()
+{
+	var shouldShow = this.mNewCampaignMenuActive && this.isOriginPanelVisible();
+	this.setPanelVisible(shouldShow);
+};
+
+ReforgedUniversalPerksScreen.prototype.setPanelVisible = function (_visible)
+{
+	var self = this;
+
+	if (_visible)
+	{
+		if (this.mIsVisible)
+		{
+			this.updatePosition();
+			return;
+		}
+
+		this.mIsVisible = true;
+		this.mContainer.removeClass('display-none opacity-none').addClass('display-block');
+		this.updatePosition();
+		setTimeout(function ()
+		{
+			if (self.mIsVisible)
+			{
+				self.updatePosition();
+			}
+		}, 50);
+
+		this.mContainer.css({ 'opacity': 0 });
+		this.mContainer.velocity("finish", true).velocity({ opacity: 1 }, {
+			duration: Constants.SCREEN_SLIDE_IN_OUT_DELAY,
+			easing: 'swing',
+			begin: function ()
+			{
+				self.notifyBackendOnAnimating();
+			},
+			complete: function ()
+			{
+				$(this).css({ 'opacity': '' });
+				self.updatePosition();
+				if (self.mResultsListContainer !== null)
+				{
+					self.mResultsListContainer.trigger('update', true);
+				}
+				if (self.mSelectedListContainer !== null)
+				{
+					self.mSelectedListContainer.trigger('update', true);
+				}
+				self.notifyBackendOnShown();
+			}
+		});
+		this.onShow();
+	}
+	else
+	{
+		if (!this.mIsVisible && this.mContainer.hasClass('display-none'))
+		{
+			this.resetNewCampaignShift();
+			return;
+		}
+
+		this.mIsVisible = false;
+		if (this.mSearchInput !== null)
+		{
+			this.mSearchInput.blur();
+		}
+		this.resetNewCampaignShift();
+
+		this.mContainer.velocity("finish", true).velocity({ opacity: 0 }, {
+			duration: Constants.SCREEN_FADE_IN_OUT_DELAY,
+			easing: 'swing',
+			begin: function ()
+			{
+				self.notifyBackendOnAnimating();
+			},
+			complete: function ()
+			{
+				$(this).removeClass('display-block').addClass('display-none');
+				self.notifyBackendOnHidden();
+			}
+		});
+		this.onHide();
+	}
 };
 
 ReforgedUniversalPerksScreen.prototype.unbindDynamicTooltips = function (_container)
@@ -310,7 +576,8 @@ ReforgedUniversalPerksScreen.prototype.loadFromData = function (_data)
 		{
 			entry = _data.perks[i];
 			var groupStr = jQuery.isArray(entry.groups) ? entry.groups.join(', ') : '';
-			var perkMeta = 'Perk - Tier ' + entry.tier;
+			var isLoose = entry.isLoose === true || groupStr === '';
+			var perkMeta = (isLoose ? 'Loose Perk - Tier ' : 'Perk - Tier ') + entry.tier;
 			if (groupStr !== '')
 			{
 				perkMeta += ' (' + groupStr + ')';
@@ -321,7 +588,7 @@ ReforgedUniversalPerksScreen.prototype.loadFromData = function (_data)
 				id: entry.id,
 				name: entry.name,
 				nameLower: entry.name.toLowerCase(),
-				searchText: (entry.name + ' ' + groupStr + ' tier ' + entry.tier + ' perk').toLowerCase(),
+				searchText: (entry.name + ' ' + groupStr + ' tier ' + entry.tier + (isLoose ? ' loose perk' : ' perk')).toLowerCase(),
 				icon: entry.icon || '',
 				meta: perkMeta,
 				tier: entry.tier
@@ -357,11 +624,6 @@ ReforgedUniversalPerksScreen.prototype.loadFromData = function (_data)
 				}
 			}
 		}
-	}
-
-	if (this.mStartButton !== null)
-	{
-		this.mStartButton.changeButtonText(_data.hasNextStep ? "Next" : "Start");
 	}
 
 	this.mSearchQuery = '';
@@ -589,7 +851,7 @@ ReforgedUniversalPerksScreen.prototype.renderResultsList = function ()
 	if (this.mCurrentResults.length === 0)
 	{
 		this.mResultsScrollContainer.append(
-			$('<div class="rup-empty-state text-font-normal font-color-description">No matching perks or perk groups found.</div>')
+			$('<div class="rup-empty-state text-font-small font-color-description">No matching perks or perk groups found.</div>')
 		);
 		this.mResultsListContainer.trigger('update', true);
 		return;
@@ -627,7 +889,7 @@ ReforgedUniversalPerksScreen.prototype.renderResultsList = function ()
 			row.append(textWrap);
 
 			var actionDiv = $('<div class="rup-item-action text-font-small"/>');
-			actionDiv.text(isSelected ? 'Added' : '+ Add');
+			actionDiv.text(isSelected ? 'Added' : '+');
 			row.append(actionDiv);
 
 			self.bindItemTooltip(row, _item);
@@ -670,7 +932,7 @@ ReforgedUniversalPerksScreen.prototype.renderSelectedList = function ()
 	if (count === 0)
 	{
 		this.mSelectedScrollContainer.append(
-			$('<div class="rup-empty-state text-font-normal font-color-description">No universal perks selected.<br/><br/>Search on the left and click any perk or perk group to guarantee it for all brothers in this campaign.</div>')
+			$('<div class="rup-empty-state text-font-small font-color-description">No universal perks selected.<br/>Click any perk or group above to add it.</div>')
 		);
 		this.mSelectedListContainer.trigger('update', true);
 		return;
@@ -714,7 +976,7 @@ ReforgedUniversalPerksScreen.prototype.renderSelectedList = function ()
 			self.bindItemTooltip(infoArea, _item);
 			row.append(infoArea);
 
-			var removeBtn = $('<div class="rup-remove-btn text-font-normal" title="Remove">X</div>');
+			var removeBtn = $('<div class="rup-remove-btn text-font-small" title="Remove">X</div>');
 			removeBtn.on('click', function (_event)
 			{
 				_event.stopPropagation();
@@ -756,64 +1018,16 @@ ReforgedUniversalPerksScreen.prototype.collectSelection = function ()
 ReforgedUniversalPerksScreen.prototype.show = function (_data)
 {
 	this.loadFromData(_data);
-
-	var self = this;
-	var offset = -(this.mContainer.parent().width() + this.mContainer.width());
-	this.mContainer.css({ 'left': offset, 'opacity': 0 });
-	this.mContainer.velocity("finish", true).velocity({ opacity: 1, left: '0', right: '0' }, {
-		duration: Constants.SCREEN_SLIDE_IN_OUT_DELAY,
-		easing: 'swing',
-		begin: function ()
-		{
-			$(this).removeClass('display-none opacity-none').addClass('display-block');
-			self.notifyBackendOnAnimating();
-		},
-		complete: function ()
-		{
-			self.mIsVisible = true;
-			if (self.mResultsListContainer !== null)
-			{
-				self.mResultsListContainer.trigger('update', true);
-			}
-			if (self.mSelectedListContainer !== null)
-			{
-				self.mSelectedListContainer.trigger('update', true);
-			}
-			if (self.mSearchInput !== null)
-			{
-				self.mSearchInput.focus();
-			}
-			self.notifyBackendOnShown();
-		}
-	});
-	this.onShow();
+	this.mNewCampaignMenuActive = true;
+	this.installMainMenuHooks();
+	this.ensureNewCampaignWatchers();
+	this.syncPanelVisibility();
 };
 
 ReforgedUniversalPerksScreen.prototype.hide = function ()
 {
-	var self = this;
-	this.mIsVisible = false;
-
-	if (this.mSearchInput !== null)
-	{
-		this.mSearchInput.blur();
-	}
-
-	var offset = -(this.mContainer.parent().width() + this.mContainer.width());
-	this.mContainer.velocity("finish", true).velocity({ opacity: 0, left: offset }, {
-		duration: Constants.SCREEN_SLIDE_IN_OUT_DELAY,
-		easing: 'swing',
-		begin: function ()
-		{
-			self.notifyBackendOnAnimating();
-		},
-		complete: function ()
-		{
-			$(this).removeClass('display-block').addClass('display-none');
-			self.notifyBackendOnHidden();
-		}
-	});
-	this.onHide();
+	this.mNewCampaignMenuActive = false;
+	this.setPanelVisible(false);
 };
 
 ReforgedUniversalPerksScreen.prototype.notifyBackendSelectionChanged = function ()
@@ -822,26 +1036,6 @@ ReforgedUniversalPerksScreen.prototype.notifyBackendSelectionChanged = function 
 	{
 		SQ.call(this.mSQHandle, 'onSelectionChanged', this.collectSelection());
 	}
-};
-
-ReforgedUniversalPerksScreen.prototype.notifyBackendPreviousButtonPressed = function ()
-{
-	if (!this.mIsVisible || this.mSQHandle === null)
-	{
-		return;
-	}
-
-	SQ.call(this.mSQHandle, 'onPreviousButtonPressed', this.collectSelection());
-};
-
-ReforgedUniversalPerksScreen.prototype.notifyBackendStartButtonPressed = function ()
-{
-	if (!this.mIsVisible || this.mSQHandle === null)
-	{
-		return;
-	}
-
-	SQ.call(this.mSQHandle, 'onStartButtonPressed', this.collectSelection());
 };
 
 registerScreen("ReforgedUniversalPerksScreen", new ReforgedUniversalPerksScreen());
