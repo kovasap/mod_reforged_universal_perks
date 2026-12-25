@@ -5,10 +5,19 @@
 	UI = {},
 	LastSelection = {
 		Perks = [],
-		PerkGroups = []
+		PerkGroups = [],
+		OriginSuppressed = {}
 	},
+	LastSelectedOriginID = null,
 	PerkTierCache = null,
-	NestedTooltipsInitialized = false
+	OriginPerksCache = null,
+	IsProbingOrigin = false,
+	OriginBuildDepth = 0,
+	ActiveOriginSuppression = null,
+	NestedTooltipsInitialized = false,
+	ReforgedFirstWorldInitWrapped = false,
+	ReforgedAutoConceptsPatched = false,
+	PerkTooltipPatched = false
 };
 
 ::ReforgedUniversalPerks.HooksMod <- ::Hooks.register(
@@ -46,3 +55,49 @@
 		::include(file);
 	}
 });
+
+::ReforgedUniversalPerks.HooksMod.queue([">mod_msu", ">mod_dynamic_perks", ">mod_reforged", ">mod_hardened"], function() {
+	::ReforgedUniversalPerks.HooksMod.hookTree("scripts/scenarios/world/starting_scenario", function(q) {
+		if (!q.contains("onBuildPerkTree"))
+			return;
+
+		q.onBuildPerkTree = @(__original) { function onBuildPerkTree( _perkTree )
+		{
+			if (::ReforgedUniversalPerks.IsProbingOrigin)
+			{
+				return __original(_perkTree);
+			}
+
+			local isOuter = (::ReforgedUniversalPerks.OriginBuildDepth == 0);
+			::ReforgedUniversalPerks.OriginBuildDepth++;
+			if (isOuter)
+			{
+				::ReforgedUniversalPerks.beginOriginBuildSuppression();
+			}
+
+			try
+			{
+				__original(_perkTree);
+			}
+			catch (_e)
+			{
+				::ReforgedUniversalPerks.OriginBuildDepth--;
+				if (isOuter)
+				{
+					::ReforgedUniversalPerks.endOriginBuildSuppression();
+				}
+				throw _e;
+			}
+
+			::ReforgedUniversalPerks.OriginBuildDepth--;
+			if (isOuter)
+			{
+				::ReforgedUniversalPerks.endOriginBuildSuppression();
+			}
+		}}.onBuildPerkTree;
+	});
+}, ::Hooks.QueueBucket.VeryLate);
+
+::ReforgedUniversalPerks.HooksMod.queue([">mod_msu", ">mod_reforged", ">mod_hardened"], function() {
+	::ReforgedUniversalPerks.wrapReforgedFirstWorldInit();
+}, ::Hooks.QueueBucket.AfterHooks);

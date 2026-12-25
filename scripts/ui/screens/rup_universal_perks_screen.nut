@@ -31,7 +31,16 @@ this.rup_universal_perks_screen <- ::inherit("scripts/mods/msu/ui_screen", {
 	{
 		if (_selection != null)
 		{
+			if ("currentOriginID" in _selection)
+			{
+				::ReforgedUniversalPerks.LastSelectedOriginID = _selection.currentOriginID;
+			}
 			::ReforgedUniversalPerks.savePersistentSelection(_selection);
 		}
+	}
+
+	function onOriginChanged( _originID )
+	{
+		::ReforgedUniversalPerks.LastSelectedOriginID = _originID;
 	}
 });

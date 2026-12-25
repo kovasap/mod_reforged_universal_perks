@@ -19,6 +19,7 @@ var ReforgedUniversalPerksScreen = function ()
 
 	this.mSelectedTitleLabel = null;
 	this.mClearAllButton = null;
+	this.mResetOriginButton = null;
 	this.mSelectedListContainer = null;
 	this.mSelectedScrollContainer = null;
 
@@ -26,6 +27,9 @@ var ReforgedUniversalPerksScreen = function ()
 	this.mAllItems = [];
 	this.mItemLookup = {};
 	this.mSelectedItems = [];
+	this.mOriginPerks = {};
+	this.mOriginSuppressed = {};
+	this.mCurrentOriginID = null;
 	this.mFilterMode = 'all';
 	this.mSearchQuery = '';
 	this.mCurrentResults = [];
@@ -35,6 +39,7 @@ var ReforgedUniversalPerksScreen = function ()
 	this.mOriginObserver = null;
 	this.mButtonsBound = false;
 	this.mMainMenuHooked = false;
+	this.mNewCampaignHooked = false;
 	this.mWindowResizeBound = false;
 
 	// Extra hover delay (ms) before showing item tooltips in this panel
@@ -159,9 +164,17 @@ ReforgedUniversalPerksScreen.prototype.createDIV = function (_parentDiv)
 	this.mClearAllButton = $('<div class="rup-clear-all-btn text-font-small display-none">Clear All</div>');
 	selectedHeader.append(this.mClearAllButton);
 
+	this.mResetOriginButton = $('<div class="rup-reset-origin-btn text-font-small display-none">Reset Origin</div>');
+	selectedHeader.append(this.mResetOriginButton);
+
 	this.mClearAllButton.on('click', function ()
 	{
 		self.clearAllSelected();
+	});
+
+	this.mResetOriginButton.on('click', function ()
+	{
+		self.restoreOriginDefaults();
 	});
 
 	var selectedListLayout = $('<div class="rup-list-layout rup-selected-list-layout"/>');
@@ -233,6 +246,7 @@ ReforgedUniversalPerksScreen.prototype.destroyDIV = function ()
 	this.mResultsCountLabel = null;
 	this.mSelectedTitleLabel = null;
 	this.mClearAllButton = null;
+	this.mResetOriginButton = null;
 };
 
 ReforgedUniversalPerksScreen.prototype.getNewCampaignModule = function ()
@@ -296,6 +310,74 @@ ReforgedUniversalPerksScreen.prototype.installMainMenuHooks = function ()
 			origHideNCModule.call(this);
 		};
 	}
+
+	this.installNewCampaignHooks();
+};
+
+ReforgedUniversalPerksScreen.prototype.installNewCampaignHooks = function ()
+{
+	if (this.mNewCampaignHooked || typeof NewCampaignMenuModule === 'undefined')
+	{
+		return;
+	}
+	this.mNewCampaignHooked = true;
+
+	var self = this;
+
+	if (NewCampaignMenuModule.prototype.updateStartingScenarioDescription)
+	{
+		var origUpdateDesc = NewCampaignMenuModule.prototype.updateStartingScenarioDescription;
+		NewCampaignMenuModule.prototype.updateStartingScenarioDescription = function ()
+		{
+			origUpdateDesc.apply(this, arguments);
+			self.syncCurrentOriginFromModule();
+		};
+	}
+
+	if (NewCampaignMenuModule.prototype.setStartingScenarios)
+	{
+		var origSetScenarios = NewCampaignMenuModule.prototype.setStartingScenarios;
+		NewCampaignMenuModule.prototype.setStartingScenarios = function ()
+		{
+			origSetScenarios.apply(this, arguments);
+			self.syncCurrentOriginFromModule();
+		};
+	}
+};
+
+ReforgedUniversalPerksScreen.prototype.getCurrentOriginIDFromModule = function ()
+{
+	var ncModule = this.getNewCampaignModule();
+	if (ncModule === null || ncModule === undefined)
+	{
+		return null;
+	}
+
+	if (jQuery.isArray(ncModule.mScenarios) && ncModule.mSelectedScenario !== undefined && ncModule.mSelectedScenario !== null)
+	{
+		var idx = ncModule.mSelectedScenario;
+		if (idx >= 0 && idx < ncModule.mScenarios.length && ncModule.mScenarios[idx] && ncModule.mScenarios[idx].ID)
+		{
+			return ncModule.mScenarios[idx].ID;
+		}
+	}
+
+	return null;
+};
+
+ReforgedUniversalPerksScreen.prototype.syncCurrentOriginFromModule = function ()
+{
+	var originID = this.getCurrentOriginIDFromModule();
+	if (originID !== this.mCurrentOriginID)
+	{
+		this.mCurrentOriginID = originID;
+		this.notifyBackendOriginChanged();
+		if (this.mAllItems.length > 0)
+		{
+			this.renderSelectedList();
+			this.renderResultsList();
+		}
+	}
 };
 
 ReforgedUniversalPerksScreen.prototype.ensureNewCampaignWatchers = function ()
@@ -339,6 +421,13 @@ ReforgedUniversalPerksScreen.prototype.ensureNewCampaignWatchers = function ()
 			setTimeout(function ()
 			{
 				self.syncPanelVisibility();
+			}, 0);
+		});
+		ncModule.mContainer.on('ifChecked.rup', 'input[name="scenario"]', function ()
+		{
+			setTimeout(function ()
+			{
+				self.syncCurrentOriginFromModule();
 			}, 0);
 		});
 		this.mButtonsBound = true;
@@ -587,6 +676,8 @@ ReforgedUniversalPerksScreen.prototype.loadFromData = function (_data)
 	this.mAllItems = [];
 	this.mItemLookup = {};
 	this.mSelectedItems = [];
+	this.mOriginPerks = {};
+	this.mOriginSuppressed = {};
 
 	if (_data === null || _data === undefined)
 	{
@@ -655,6 +746,47 @@ ReforgedUniversalPerksScreen.prototype.loadFromData = function (_data)
 		}
 	}
 
+	if (_data.originPerks !== undefined && _data.originPerks !== null)
+	{
+		for (var originID in _data.originPerks)
+		{
+			if (!_data.originPerks.hasOwnProperty(originID))
+			{
+				continue;
+			}
+			var oEntry = _data.originPerks[originID];
+			var oGroups = [];
+			var oPerks = [];
+			if (oEntry && jQuery.isArray(oEntry.perkGroups))
+			{
+				for (i = 0; i < oEntry.perkGroups.length; ++i)
+				{
+					if (('group:' + oEntry.perkGroups[i]) in this.mItemLookup)
+					{
+						oGroups.push(oEntry.perkGroups[i]);
+					}
+				}
+			}
+			if (oEntry && jQuery.isArray(oEntry.perks))
+			{
+				for (i = 0; i < oEntry.perks.length; ++i)
+				{
+					if (('perk:' + oEntry.perks[i]) in this.mItemLookup)
+					{
+						oPerks.push(oEntry.perks[i]);
+					}
+				}
+			}
+			if (oGroups.length > 0 || oPerks.length > 0)
+			{
+				this.mOriginPerks[originID] = {
+					perkGroups: oGroups,
+					perks: oPerks
+				};
+			}
+		}
+	}
+
 	if (_data.selected !== undefined && _data.selected !== null)
 	{
 		if (jQuery.isArray(_data.selected.perkGroups))
@@ -680,7 +812,44 @@ ReforgedUniversalPerksScreen.prototype.loadFromData = function (_data)
 				}
 			}
 		}
+
+		if (_data.selected.originSuppressed !== undefined && _data.selected.originSuppressed !== null)
+		{
+			for (var supOriginID in _data.selected.originSuppressed)
+			{
+				if (!_data.selected.originSuppressed.hasOwnProperty(supOriginID))
+				{
+					continue;
+				}
+				var supEntry = _data.selected.originSuppressed[supOriginID];
+				var sGroups = [];
+				var sPerks = [];
+				if (supEntry && jQuery.isArray(supEntry.perkGroups))
+				{
+					for (i = 0; i < supEntry.perkGroups.length; ++i)
+					{
+						sGroups.push(supEntry.perkGroups[i]);
+					}
+				}
+				if (supEntry && jQuery.isArray(supEntry.perks))
+				{
+					for (i = 0; i < supEntry.perks.length; ++i)
+					{
+						sPerks.push(supEntry.perks[i]);
+					}
+				}
+				if (sGroups.length > 0 || sPerks.length > 0)
+				{
+					this.mOriginSuppressed[supOriginID] = {
+						perkGroups: sGroups,
+						perks: sPerks
+					};
+				}
+			}
+		}
 	}
+
+	this.mCurrentOriginID = this.getCurrentOriginIDFromModule();
 
 	this.mSearchQuery = '';
 	if (this.mSearchInput !== null)
@@ -696,7 +865,129 @@ ReforgedUniversalPerksScreen.prototype.loadFromData = function (_data)
 	this.renderResultsList();
 };
 
-ReforgedUniversalPerksScreen.prototype.isItemSelected = function (_type, _id)
+ReforgedUniversalPerksScreen.prototype.getOriginDefaults = function (_originID)
+{
+	if (_originID && (_originID in this.mOriginPerks))
+	{
+		return this.mOriginPerks[_originID];
+	}
+	return null;
+};
+
+ReforgedUniversalPerksScreen.prototype.isOriginDefaultItem = function (_originID, _type, _id)
+{
+	var defaults = this.getOriginDefaults(_originID);
+	if (defaults === null)
+	{
+		return false;
+	}
+	var list = _type === 'group' ? defaults.perkGroups : defaults.perks;
+	return list.indexOf(_id) !== -1;
+};
+
+ReforgedUniversalPerksScreen.prototype.isOriginItemSuppressed = function (_originID, _type, _id)
+{
+	if (!_originID || !(_originID in this.mOriginSuppressed))
+	{
+		return false;
+	}
+	var sup = this.mOriginSuppressed[_originID];
+	var list = _type === 'group' ? sup.perkGroups : sup.perks;
+	return list.indexOf(_id) !== -1;
+};
+
+ReforgedUniversalPerksScreen.prototype.setOriginItemSuppressed = function (_originID, _type, _id, _suppressed)
+{
+	if (!_originID || !this.isOriginDefaultItem(_originID, _type, _id))
+	{
+		return;
+	}
+
+	if (!(_originID in this.mOriginSuppressed))
+	{
+		if (!_suppressed)
+		{
+			return;
+		}
+		this.mOriginSuppressed[_originID] = { perkGroups: [], perks: [] };
+	}
+
+	var sup = this.mOriginSuppressed[_originID];
+	var list = _type === 'group' ? sup.perkGroups : sup.perks;
+	var idx = list.indexOf(_id);
+
+	if (_suppressed && idx === -1)
+	{
+		list.push(_id);
+	}
+	else if (!_suppressed && idx !== -1)
+	{
+		list.splice(idx, 1);
+	}
+
+	if (sup.perkGroups.length === 0 && sup.perks.length === 0)
+	{
+		delete this.mOriginSuppressed[_originID];
+	}
+};
+
+ReforgedUniversalPerksScreen.prototype.hasSuppressedOriginItems = function (_originID)
+{
+	if (!_originID || !(_originID in this.mOriginSuppressed))
+	{
+		return false;
+	}
+	var sup = this.mOriginSuppressed[_originID];
+	return sup.perkGroups.length > 0 || sup.perks.length > 0;
+};
+
+ReforgedUniversalPerksScreen.prototype.getEffectiveSelectedItems = function ()
+{
+	var result = [];
+	var seen = {};
+	var i, id, key;
+
+	var defaults = this.getOriginDefaults(this.mCurrentOriginID);
+	if (defaults !== null)
+	{
+		for (i = 0; i < defaults.perkGroups.length; ++i)
+		{
+			id = defaults.perkGroups[i];
+			if (!this.isOriginItemSuppressed(this.mCurrentOriginID, 'group', id))
+			{
+				key = 'group:' + id;
+				seen[key] = true;
+				result.push({ type: 'group', id: id, fromOrigin: true });
+			}
+		}
+
+		for (i = 0; i < defaults.perks.length; ++i)
+		{
+			id = defaults.perks[i];
+			if (!this.isOriginItemSuppressed(this.mCurrentOriginID, 'perk', id))
+			{
+				key = 'perk:' + id;
+				seen[key] = true;
+				result.push({ type: 'perk', id: id, fromOrigin: true });
+			}
+		}
+	}
+
+	for (i = 0; i < this.mSelectedItems.length; ++i)
+	{
+		var ref = this.mSelectedItems[i];
+		key = ref.type + ':' + ref.id;
+		if (!(key in seen))
+		{
+			seen[key] = true;
+			result.push({ type: ref.type, id: ref.id, fromOrigin: false });
+		}
+	}
+
+	return result;
+};
+
+ReforgedUniversalPerksScreen.prototype.isItemUserSelected = function (_type, _id)
 {
 	for (var i = 0; i < this.mSelectedItems.length; ++i)
 	{
@@ -706,6 +997,15 @@ ReforgedUniversalPerksScreen.prototype.isItemSelected = function (_type, _id)
 		}
 	}
 	return false;
+};
+
+ReforgedUniversalPerksScreen.prototype.isItemSelected = function (_type, _id)
+{
+	if (this.isOriginDefaultItem(this.mCurrentOriginID, _type, _id) && !this.isOriginItemSuppressed(this.mCurrentOriginID, _type, _id))
+	{
+		return true;
+	}
+	return this.isItemUserSelected(_type, _id);
 };
 
 ReforgedUniversalPerksScreen.prototype.addSelectedItem = function (_type, _id)
@@ -721,7 +1021,16 @@ ReforgedUniversalPerksScreen.prototype.addSelectedItem = function (_type, _id)
 		return false;
 	}
 
-	this.mSelectedItems.push({ type: _type, id: _id });
+	// Re-adding a removed origin default restores it for this origin rather than polluting the global list.
+	if (this.isOriginDefaultItem(this.mCurrentOriginID, _type, _id) && this.isOriginItemSuppressed(this.mCurrentOriginID, _type, _id))
+	{
+		this.setOriginItemSuppressed(this.mCurrentOriginID, _type, _id, false);
+	}
+	else if (!this.isItemUserSelected(_type, _id))
+	{
+		this.mSelectedItems.push({ type: _type, id: _id });
+	}
+
 	this.renderSelectedList();
 	this.renderResultsList();
 	this.notifyBackendSelectionChanged();
@@ -730,28 +1039,70 @@ ReforgedUniversalPerksScreen.prototype.addSelectedItem = function (_type, _id)
 
 ReforgedUniversalPerksScreen.prototype.removeSelectedItem = function (_type, _id)
 {
+	var changed = false;
+
+	if (this.isOriginDefaultItem(this.mCurrentOriginID, _type, _id) && !this.isOriginItemSuppressed(this.mCurrentOriginID, _type, _id))
+	{
+		this.setOriginItemSuppressed(this.mCurrentOriginID, _type, _id, true);
+		changed = true;
+	}
+
 	for (var i = 0; i < this.mSelectedItems.length; ++i)
 	{
 		if (this.mSelectedItems[i].type === _type && this.mSelectedItems[i].id === _id)
 		{
 			this.mSelectedItems.splice(i, 1);
-			this.renderSelectedList();
-			this.renderResultsList();
-			this.notifyBackendSelectionChanged();
-			return true;
+			changed = true;
+			break;
 		}
 	}
-	return false;
+
+	if (changed)
+	{
+		this.renderSelectedList();
+		this.renderResultsList();
+		this.notifyBackendSelectionChanged();
+	}
+	return changed;
+};
+
+ReforgedUniversalPerksScreen.prototype.restoreOriginDefaults = function ()
+{
+	if (!this.hasSuppressedOriginItems(this.mCurrentOriginID))
+	{
+		return;
+	}
+
+	delete this.mOriginSuppressed[this.mCurrentOriginID];
+	this.renderSelectedList();
+	this.renderResultsList();
+	this.notifyBackendSelectionChanged();
 };
 
 ReforgedUniversalPerksScreen.prototype.clearAllSelected = function ()
 {
-	if (this.mSelectedItems.length === 0)
+	var effective = this.getEffectiveSelectedItems();
+	if (effective.length === 0)
 	{
 		return;
 	}
 
 	this.mSelectedItems = [];
+
+	var defaults = this.getOriginDefaults(this.mCurrentOriginID);
+	if (defaults !== null)
+	{
+		var i;
+		for (i = 0; i < defaults.perkGroups.length; ++i)
+		{
+			this.setOriginItemSuppressed(this.mCurrentOriginID, 'group', defaults.perkGroups[i], true);
+		}
+		for (i = 0; i < defaults.perks.length; ++i)
+		{
+			this.setOriginItemSuppressed(this.mCurrentOriginID, 'perk', defaults.perks[i], true);
+		}
+	}
+
 	this.renderSelectedList();
 	this.renderResultsList();
 	this.notifyBackendSelectionChanged();
@@ -973,7 +1324,8 @@ ReforgedUniversalPerksScreen.prototype.renderSelectedList = function ()
 	this.unbindDynamicTooltips(this.mSelectedScrollContainer);
 	this.mSelectedScrollContainer.empty();
 
-	var count = this.mSelectedItems.length;
+	var effectiveItems = this.getEffectiveSelectedItems();
+	var count = effectiveItems.length;
 	this.mSelectedTitleLabel.text('Selected (' + count + ')');
 
 	if (count > 0)
@@ -985,6 +1337,18 @@ ReforgedUniversalPerksScreen.prototype.renderSelectedList = function ()
 		this.mClearAllButton.addClass('display-none');
 	}
 
+	if (this.mResetOriginButton !== null)
+	{
+		if (this.hasSuppressedOriginItems(this.mCurrentOriginID))
+		{
+			this.mResetOriginButton.removeClass('display-none');
+		}
+		else
+		{
+			this.mResetOriginButton.addClass('display-none');
+		}
+	}
+
 	if (count === 0)
 	{
 		this.mSelectedScrollContainer.append(
@@ -994,21 +1358,25 @@ ReforgedUniversalPerksScreen.prototype.renderSelectedList = function ()
 		return;
 	}
 
-	for (var i = 0; i < this.mSelectedItems.length; ++i)
+	for (var i = 0; i < effectiveItems.length; ++i)
 	{
-		var ref = this.mSelectedItems[i];
+		var ref = effectiveItems[i];
 		var item = this.mItemLookup[ref.type + ':' + ref.id];
 		if (item === undefined)
 		{
 			continue;
 		}
 
-		(function (_item)
+		(function (_item, _fromOrigin)
 		{
 			var row = $('<div class="rup-item-row rup-selected-row"/>');
 			if (_item.type === 'group')
 			{
 				row.addClass('is-group');
+			}
+			if (_fromOrigin)
+			{
+				row.addClass('is-origin');
 			}
 
 			var infoArea = $('<div class="rup-selected-info"/>');
@@ -1029,6 +1397,12 @@ ReforgedUniversalPerksScreen.prototype.renderSelectedList = function ()
 			textWrap.append(metaDiv);
 			infoArea.append(textWrap);
 
+			if (_fromOrigin)
+			{
+				var originBadge = $('<div class="rup-origin-badge text-font-very-small">Origin</div>');
+				infoArea.append(originBadge);
+			}
+
 			self.bindItemTooltip(infoArea, _item);
 			row.append(infoArea);
 
@@ -1042,7 +1416,7 @@ ReforgedUniversalPerksScreen.prototype.renderSelectedList = function ()
 			row.append(removeBtn);
 
 			self.mSelectedScrollContainer.append(row);
-		})(item);
+		})(item, ref.fromOrigin);
 	}
 
 	this.mSelectedListContainer.trigger('update', true);
@@ -1065,19 +1439,50 @@ ReforgedUniversalPerksScreen.prototype.collectSelection = function ()
 		}
 	}
 
+	var originSuppressed = {};
+	for (var originID in this.mOriginSuppressed)
+	{
+		if (!this.mOriginSuppressed.hasOwnProperty(originID))
+		{
+			continue;
+		}
+		var sup = this.mOriginSuppressed[originID];
+		if (sup.perks.length > 0 || sup.perkGroups.length > 0)
+		{
+			originSuppressed[originID] = {
+				perks: sup.perks.slice(0),
+				perkGroups: sup.perkGroups.slice(0)
+			};
+		}
+	}
+
 	return {
 		perks: perks,
-		perkGroups: perkGroups
+		perkGroups: perkGroups,
+		originSuppressed: originSuppressed,
+		currentOriginID: this.mCurrentOriginID
 	};
 };
 
 ReforgedUniversalPerksScreen.prototype.show = function (_data)
 {
+	var self = this;
 	this.loadFromData(_data);
 	this.mNewCampaignMenuActive = true;
 	this.installMainMenuHooks();
 	this.ensureNewCampaignWatchers();
+	this.syncCurrentOriginFromModule();
+	this.notifyBackendOriginChanged();
 	this.syncPanelVisibility();
+
+	// Catch delayed origin auto-selection (e.g. Hardened's HD_applyDefaultValues)
+	setTimeout(function ()
+	{
+		if (self.mNewCampaignMenuActive)
+		{
+			self.syncCurrentOriginFromModule();
+		}
+	}, 60);
 };
 
 ReforgedUniversalPerksScreen.prototype.hide = function ()
@@ -1091,6 +1496,14 @@ ReforgedUniversalPerksScreen.prototype.notifyBackendSelectionChanged = function 
 	if (this.mSQHandle !== null)
 	{
 		SQ.call(this.mSQHandle, 'onSelectionChanged', this.collectSelection());
+	}
+};
+
+ReforgedUniversalPerksScreen.prototype.notifyBackendOriginChanged = function ()
+{
+	if (this.mSQHandle !== null)
+	{
+		SQ.call(this.mSQHandle, 'onOriginChanged', this.mCurrentOriginID);
 	}
 };
 

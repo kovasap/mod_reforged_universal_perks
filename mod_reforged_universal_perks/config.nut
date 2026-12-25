@@ -1,9 +1,143 @@
 ::ReforgedUniversalPerks.Flags <- {
 	Perks = "RUP_UniversalPerks",
-	PerkGroups = "RUP_UniversalPerkGroups"
+	PerkGroups = "RUP_UniversalPerkGroups",
+	SuppressedOriginPerks = "RUP_SuppressedOriginPerks",
+	SuppressedOriginPerkGroups = "RUP_SuppressedOriginPerkGroups"
 };
 
 ::ReforgedUniversalPerks.PersistentFileName <- "LastSelection";
+
+::ReforgedUniversalPerks.wrapReforgedFirstWorldInit <- function()
+{
+	if (this.ReforgedFirstWorldInitWrapped)
+		return;
+
+	if (!("Reforged" in getroottable()) || !("QueueBucket" in ::Reforged) || !("FirstWorldInit" in ::Reforged.QueueBucket))
+		return;
+
+	this.ReforgedFirstWorldInitWrapped = true;
+
+	// Reforged registers AutoConcepts in its first FirstWorldInit callback and immediately
+	// parses perk descriptions (including [$ $|Concept.*] tags) in subsequent callbacks and in Hardened.
+	// With nested-tooltips >= 0.5.6, ::MSU.getDummyPlayer() returns null on the Main Menu before
+	// ::World.State exists, so Reforged's AutoConcepts must be patched right after they are registered.
+	local funcs = ::Reforged.QueueBucket.FirstWorldInit;
+	for (local i = 0; i < funcs.len(); ++i)
+	{
+		local origFunc = funcs[i];
+		funcs[i] = function()
+		{
+			origFunc();
+			if (!::ReforgedUniversalPerks.ReforgedAutoConceptsPatched
+				&& "NestedTooltips" in ::Reforged
+				&& "Tooltips" in ::Reforged.NestedTooltips
+				&& "Concept" in ::Reforged.NestedTooltips.Tooltips
+				&& ::Reforged.NestedTooltips.Tooltips.Concept.len() > 0)
+			{
+				::ReforgedUniversalPerks.patchReforgedAutoConcepts();
+			}
+		};
+	}
+};
+
+::ReforgedUniversalPerks.patchReforgedAutoConcepts <- function()
+{
+	if (this.ReforgedAutoConceptsPatched)
+		return;
+
+	if (!("Reforged" in getroottable()) || !("NestedTooltips" in ::Reforged) || !("AutoConcepts" in ::Reforged.NestedTooltips))
+		return;
+
+	if (!("Tooltips" in ::Reforged.NestedTooltips) || !("Concept" in ::Reforged.NestedTooltips.Tooltips))
+		return;
+
+	this.ReforgedAutoConceptsPatched = true;
+
+	local seenKeys = {};
+	foreach (concept in ::Reforged.NestedTooltips.AutoConcepts)
+	{
+		local key = split(concept, ".").top();
+		if (key in seenKeys || !(key in ::Reforged.NestedTooltips.Tooltips.Concept))
+			continue;
+
+		seenKeys[key] <- true;
+
+		local tooltipObj = ::Reforged.NestedTooltips.Tooltips.Concept[key];
+		if (!(tooltipObj instanceof ::MSU.Class.CustomTooltip))
+			continue;
+
+		local origFn = tooltipObj.Function;
+		local conceptID = concept;
+		local inFallback = false;
+		tooltipObj.setFunction(function( _data )
+		{
+			if (::MSU.getDummyPlayer() != null)
+			{
+				return origFn(_data);
+			}
+
+			if (_data != null && typeof _data == "table" && "ExtraData" in _data && _data.ExtraData != null)
+			{
+				return origFn(_data);
+			}
+
+			if (inFallback)
+			{
+				return null;
+			}
+
+			inFallback = true;
+			local ret = null;
+			try
+			{
+				if ("TooltipScreen" in getroottable() && ::TooltipScreen != null && ::TooltipScreen.m.TooltipEvents != null)
+				{
+					ret = ::TooltipScreen.m.TooltipEvents.general_queryUIElementTooltipData(null, conceptID, null);
+				}
+			}
+			catch (_e)
+			{
+				inFallback = false;
+				throw _e;
+			}
+			inFallback = false;
+			return ret;
+		});
+	}
+};
+
+::ReforgedUniversalPerks.patchMainMenuPerkTooltip <- function()
+{
+	if (this.PerkTooltipPatched)
+		return;
+
+	if (::MSU.System.Tooltips.hasKey(::MSU.ID, "Perk"))
+	{
+		local perkTooltip = ::MSU.System.Tooltips.getTooltip(::MSU.ID, "Perk").Tooltip;
+		if (perkTooltip instanceof ::MSU.Class.CustomTooltip)
+		{
+			this.PerkTooltipPatched = true;
+			local origPerkFn = perkTooltip.Function;
+			perkTooltip.setFunction(function( _data )
+			{
+				if (::MSU.getDummyPlayer() != null)
+				{
+					return origPerkFn(_data);
+				}
+
+				local filename = ::MSU.System.Tooltips.parseExtraDataForNestedTooltip(_data.ExtraData).filename;
+				if (filename in ::MSU.NestedTooltips.PerkIDByFilename)
+				{
+					local ret = ::TooltipEvents.general_queryUIPerkTooltipData(null, ::MSU.NestedTooltips.PerkIDByFilename[filename]);
+					if (ret != null)
+						ret.insert(0, { contentType = "ui-perk" });
+					return ret;
+				}
+				return null;
+			});
+		}
+	}
+};
 
 ::ReforgedUniversalPerks.ensureNestedTooltipsInitialized <- function()
 {
@@ -11,6 +145,11 @@
 		return;
 
 	this.NestedTooltipsInitialized = true;
+
+	// Ensure Reforged's AutoConcepts get patched as soon as they are created (before
+	// Reforged's strings.nut and Hardened's FirstWorldInit parse [$ $|Concept.*] tags).
+	this.wrapReforgedFirstWorldInit();
+	this.patchMainMenuPerkTooltip();
 
 	// All mod hooks and AfterHooks have already completed by the time the Main Menu is open.
 	// Reforged (and Hardened) defer registering Concept nested tooltips and parsing perkDef.Tooltip
@@ -58,67 +197,8 @@
 {
 	// In the main menu, ::MSU.getDummyPlayer() returns null because ::World.State does not exist yet.
 	// Guard Perk and Reforged AutoConcept nested tooltips so they gracefully pass null entityId on the main menu.
-	if (::MSU.System.Tooltips.hasKey(::MSU.ID, "Perk"))
-	{
-		local perkTooltip = ::MSU.System.Tooltips.getTooltip(::MSU.ID, "Perk").Tooltip;
-		if (perkTooltip instanceof ::MSU.Class.CustomTooltip)
-		{
-			local origPerkFn = perkTooltip.Function;
-			perkTooltip.setFunction(function( _data )
-			{
-				if (::MSU.getDummyPlayer() != null)
-				{
-					return origPerkFn(_data);
-				}
-
-				local filename = ::MSU.System.Tooltips.parseExtraDataForNestedTooltip(_data.ExtraData).filename;
-				if (filename in ::MSU.NestedTooltips.PerkIDByFilename)
-				{
-					local ret = ::TooltipEvents.general_queryUIPerkTooltipData(null, ::MSU.NestedTooltips.PerkIDByFilename[filename]);
-					if (ret != null)
-						ret.insert(0, { contentType = "ui-perk" });
-					return ret;
-				}
-				return null;
-			});
-		}
-	}
-
-	if ("Reforged" in getroottable() && "NestedTooltips" in ::Reforged && "AutoConcepts" in ::Reforged.NestedTooltips)
-	{
-		local seenKeys = {};
-		foreach (concept in ::Reforged.NestedTooltips.AutoConcepts)
-		{
-			local key = split(concept, ".").top();
-			if (key in seenKeys || !(key in ::Reforged.NestedTooltips.Tooltips.Concept))
-				continue;
-
-			seenKeys[key] <- true;
-
-			local tooltipObj = ::Reforged.NestedTooltips.Tooltips.Concept[key];
-			if (!(tooltipObj instanceof ::MSU.Class.CustomTooltip))
-				continue;
-
-			local origFn = tooltipObj.Function;
-			local conceptID = concept;
-			tooltipObj.setFunction(function( _data )
-			{
-				if (::MSU.getDummyPlayer() != null)
-				{
-					return origFn(_data);
-				}
-
-				try
-				{
-					return origFn(_data);
-				}
-				catch (_e)
-				{
-					return ::TooltipScreen.m.TooltipEvents.general_queryUIElementTooltipData(null, conceptID, null);
-				}
-			});
-		}
-	}
+	this.patchMainMenuPerkTooltip();
+	this.patchReforgedAutoConcepts();
 };
 
 ::ReforgedUniversalPerks.joinIDs <- function( _ids )
@@ -150,11 +230,30 @@
 	return ret;
 };
 
+::ReforgedUniversalPerks.normalizeIDArray <- function( _raw )
+{
+	local ret = [];
+	if (_raw == null || typeof _raw != "array")
+		return ret;
+
+	local seen = {};
+	foreach (id in _raw)
+	{
+		if (typeof id == "string" && id != "" && !(id in seen))
+		{
+			seen[id] <- true;
+			ret.push(id);
+		}
+	}
+	return ret;
+};
+
 ::ReforgedUniversalPerks.normalizeSelection <- function( _selection )
 {
 	local normalized = {
 		Perks = [],
-		PerkGroups = []
+		PerkGroups = [],
+		OriginSuppressed = {}
 	};
 
 	if (_selection == null || typeof _selection != "table")
@@ -163,33 +262,32 @@
 	local rawPerks = null;
 	if ("Perks" in _selection) rawPerks = _selection.Perks;
 	else if ("perks" in _selection) rawPerks = _selection.perks;
-
-	if (rawPerks != null && typeof rawPerks == "array")
-	{
-		local seenPerks = {};
-		foreach (id in rawPerks)
-		{
-			if (typeof id == "string" && id != "" && !(id in seenPerks))
-			{
-				seenPerks[id] <- true;
-				normalized.Perks.push(id);
-			}
-		}
-	}
+	normalized.Perks = this.normalizeIDArray(rawPerks);
 
 	local rawGroups = null;
 	if ("PerkGroups" in _selection) rawGroups = _selection.PerkGroups;
 	else if ("perkGroups" in _selection) rawGroups = _selection.perkGroups;
+	normalized.PerkGroups = this.normalizeIDArray(rawGroups);
 
-	if (rawGroups != null && typeof rawGroups == "array")
+	local rawOriginSuppressed = null;
+	if ("OriginSuppressed" in _selection) rawOriginSuppressed = _selection.OriginSuppressed;
+	else if ("originSuppressed" in _selection) rawOriginSuppressed = _selection.originSuppressed;
+
+	if (rawOriginSuppressed != null && typeof rawOriginSuppressed == "table")
 	{
-		local seenGroups = {};
-		foreach (id in rawGroups)
+		foreach (originID, entry in rawOriginSuppressed)
 		{
-			if (typeof id == "string" && id != "" && !(id in seenGroups))
+			if (typeof originID != "string" || originID == "" || entry == null || typeof entry != "table")
+				continue;
+
+			local supPerks = this.normalizeIDArray("Perks" in entry ? entry.Perks : ("perks" in entry ? entry.perks : null));
+			local supGroups = this.normalizeIDArray("PerkGroups" in entry ? entry.PerkGroups : ("perkGroups" in entry ? entry.perkGroups : null));
+			if (supPerks.len() > 0 || supGroups.len() > 0)
 			{
-				seenGroups[id] <- true;
-				normalized.PerkGroups.push(id);
+				normalized.OriginSuppressed[originID] <- {
+					Perks = supPerks,
+					PerkGroups = supGroups
+				};
 			}
 		}
 	}
@@ -212,7 +310,8 @@
 		::logWarning("ReforgedUniversalPerks: Failed to read persistent selection: " + _e);
 		this.LastSelection = {
 			Perks = [],
-			PerkGroups = []
+			PerkGroups = [],
+			OriginSuppressed = {}
 		};
 	}
 };
@@ -407,9 +506,105 @@
 	return 1;
 };
 
+::ReforgedUniversalPerks.collectOriginPerks <- function()
+{
+	if (this.OriginPerksCache != null)
+		return this.OriginPerksCache;
+
+	local originMap = {};
+	local scriptFiles = ::IO.enumerateFiles("scripts/scenarios/world");
+	if (scriptFiles == null)
+	{
+		this.OriginPerksCache = originMap;
+		return originMap;
+	}
+
+	foreach (scriptFile in scriptFiles)
+	{
+		if (scriptFile == "scripts/scenarios/world/starting_scenario")
+			continue;
+
+		local scenario = null;
+		try
+		{
+			scenario = ::new(scriptFile);
+		}
+		catch (_e)
+		{
+			continue;
+		}
+
+		if (scenario == null || !scenario.isValid() || !("onBuildPerkTree" in scenario))
+			continue;
+
+		local probeTree = ::new(::DynamicPerks.Class.PerkTree);
+		this.IsProbingOrigin = true;
+		try
+		{
+			scenario.onBuildPerkTree(probeTree);
+		}
+		catch (_e)
+		{
+			// Conditional origins that inspect actor/world state during onBuildPerkTree do not grant unconditional perks.
+		}
+		this.IsProbingOrigin = false;
+
+		local originGroups = [];
+		local coveredPerks = {};
+
+		if ("m" in probeTree && "PerkGroupIDs" in probeTree.m)
+		{
+			foreach (pgID in probeTree.m.PerkGroupIDs)
+			{
+				local pg = ::DynamicPerks.PerkGroups.findById(pgID);
+				if (pg == null || pg.getName() == null || pg.getName() == "")
+					continue;
+
+				if (originGroups.find(pgID) == null)
+					originGroups.push(pgID);
+
+				foreach (row in pg.getTree())
+				{
+					foreach (perkID in row)
+					{
+						coveredPerks[perkID] <- true;
+					}
+				}
+			}
+		}
+
+		local originPerks = [];
+		if ("m" in probeTree && "PerkLookupMap" in probeTree.m)
+		{
+			foreach (perkID, perk in probeTree.m.PerkLookupMap)
+			{
+				if (perkID in coveredPerks)
+					continue;
+
+				if (::Const.Perks.findById(perkID) != null && originPerks.find(perkID) == null)
+				{
+					originPerks.push(perkID);
+				}
+			}
+		}
+
+		if (originGroups.len() > 0 || originPerks.len() > 0)
+		{
+			originMap[scenario.getID()] <- {
+				perks = originPerks,
+				perkGroups = originGroups
+			};
+		}
+	}
+
+	this.OriginPerksCache = originMap;
+	return originMap;
+};
+
 ::ReforgedUniversalPerks.getUIData <- function()
 {
 	local catalog = this.collectCatalog();
+	local originPerks = this.collectOriginPerks();
 
 	local validPerks = [];
 	foreach (perkID in this.LastSelection.Perks)
@@ -430,17 +625,51 @@
 		}
 	}
 
+	local validOriginSuppressed = {};
+	if ("OriginSuppressed" in this.LastSelection && typeof this.LastSelection.OriginSuppressed == "table")
+	{
+		foreach (originID, entry in this.LastSelection.OriginSuppressed)
+		{
+			if (!(originID in originPerks))
+				continue;
+
+			local supPerks = [];
+			foreach (perkID in entry.Perks)
+			{
+				if (originPerks[originID].perks.find(perkID) != null)
+					supPerks.push(perkID);
+			}
+
+			local supGroups = [];
+			foreach (pgID in entry.PerkGroups)
+			{
+				if (originPerks[originID].perkGroups.find(pgID) != null)
+					supGroups.push(pgID);
+			}
+
+			if (supPerks.len() > 0 || supGroups.len() > 0)
+			{
+				validOriginSuppressed[originID] <- {
+					perks = supPerks,
+					perkGroups = supGroups
+				};
+			}
+		}
+	}
+
 	return {
 		perks = catalog.perks,
 		perkGroups = catalog.perkGroups,
+		originPerks = originPerks,
 		selected = {
 			perks = validPerks,
-			perkGroups = validGroups
+			perkGroups = validGroups,
+			originSuppressed = validOriginSuppressed
 		}
 	};
 };
 
-::ReforgedUniversalPerks.saveSelectionToWorldFlags <- function( _selection )
+::ReforgedUniversalPerks.saveSelectionToWorldFlags <- function( _selection, _scenarioID = null )
 {
 	if (!("Flags" in ::World) || ::MSU.isNull(::World.Flags))
 		return;
@@ -448,6 +677,91 @@
 	local normalized = this.normalizeSelection(_selection);
 	::World.Flags.set(this.Flags.Perks, this.joinIDs(normalized.Perks));
 	::World.Flags.set(this.Flags.PerkGroups, this.joinIDs(normalized.PerkGroups));
+
+	local supPerks = [];
+	local supGroups = [];
+	if (_scenarioID != null && this.LastSelectedOriginID != "scenario.random" && _scenarioID in normalized.OriginSuppressed)
+	{
+		supPerks = normalized.OriginSuppressed[_scenarioID].Perks;
+		supGroups = normalized.OriginSuppressed[_scenarioID].PerkGroups;
+	}
+	::World.Flags.set(this.Flags.SuppressedOriginPerks, this.joinIDs(supPerks));
+	::World.Flags.set(this.Flags.SuppressedOriginPerkGroups, this.joinIDs(supGroups));
+};
+
+::ReforgedUniversalPerks.getSuppressedOriginSelection <- function()
+{
+	if (!("Flags" in ::World) || ::MSU.isNull(::World.Flags))
+		return null;
+
+	local hasPerks = ::World.Flags.has(this.Flags.SuppressedOriginPerks);
+	local hasGroups = ::World.Flags.has(this.Flags.SuppressedOriginPerkGroups);
+	if (!hasPerks && !hasGroups)
+		return null;
+
+	local perks = hasPerks ? this.splitIDs(::World.Flags.get(this.Flags.SuppressedOriginPerks)) : [];
+	local groups = hasGroups ? this.splitIDs(::World.Flags.get(this.Flags.SuppressedOriginPerkGroups)) : [];
+	if (perks.len() == 0 && groups.len() == 0)
+		return null;
+
+	return {
+		Perks = perks,
+		PerkGroups = groups
+	};
+};
+
+::ReforgedUniversalPerks.beginOriginBuildSuppression <- function()
+{
+	local suppressed = this.getSuppressedOriginSelection();
+	if (suppressed == null)
+	{
+		this.ActiveOriginSuppression = null;
+		return;
+	}
+
+	local perksMap = {};
+	local groupsMap = {};
+
+	foreach (perkID in suppressed.Perks)
+	{
+		perksMap[perkID] <- true;
+	}
+
+	foreach (pgID in suppressed.PerkGroups)
+	{
+		groupsMap[pgID] <- true;
+		local pg = ::DynamicPerks.PerkGroups.findById(pgID);
+		if (pg != null)
+		{
+			foreach (row in pg.getTree())
+			{
+				foreach (perkID in row)
+				{
+					perksMap[perkID] <- true;
+				}
+			}
+		}
+	}
+
+	this.ActiveOriginSuppression = {
+		Perks = perksMap,
+		PerkGroups = groupsMap
+	};
+};
+
+::ReforgedUniversalPerks.endOriginBuildSuppression <- function()
+{
+	this.ActiveOriginSuppression = null;
+};
+
+::ReforgedUniversalPerks.isOriginPerkSuppressed <- function( _perkID )
+{
+	return this.ActiveOriginSuppression != null && _perkID in this.ActiveOriginSuppression.Perks;
+};
+
+::ReforgedUniversalPerks.isOriginPerkGroupSuppressed <- function( _pgID )
+{
+	return this.ActiveOriginSuppression != null && _pgID in this.ActiveOriginSuppression.PerkGroups;
 };
 
 ::ReforgedUniversalPerks.getCampaignSelection <- function()
