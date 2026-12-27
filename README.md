@@ -4,6 +4,8 @@ This mod adds new UI when starting a new run that lets you select perks or
 entire perk groups that all brothers in your entire campaign are guaranteed to
 have.
 
+An overview of this mod and some others I've been working on can be found at https://www.youtube.com/watch?v=g02Lj_zP2b8.  This might be outdated as I change things.
+
 ## Implementation
 
 This is implemented as a search bar that can be used to add perks or perk groups
